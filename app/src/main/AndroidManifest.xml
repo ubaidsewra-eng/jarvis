@@ -13,7 +13,7 @@
     <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
   </queries>
-  <application android:label="Orion" android:icon="${logo}" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+  <application android:label="Orion" android:icon="${logo}" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
     <activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
