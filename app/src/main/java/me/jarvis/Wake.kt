@@ -220,7 +220,7 @@ class Wake : Service(), org.vosk.android.RecognitionListener {
     }
     val localModel = OrionModelLibrary.models.first { it.id == localModelId }
     val localFile = OrionModelLibrary.modelFile(this, localModel)
-    if (!OrionModelEngine.configured(baseUrl) && (!localFile.exists() || localFile.length() < 500_000_000L)) {
+    if (!OrionModelEngine.configured(baseUrl) && (!localFile.exists() || localFile.length() < 1_000_000_000L)) {
       return say("Download the ${localModel.title} model in Setup, then try again.")
     }
 
