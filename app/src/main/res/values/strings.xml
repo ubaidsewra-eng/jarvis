@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Orion</string>
+    <string name="orion_accessibility_description">Allows Orion to perform taps, swipes, Back, and Home actions when you explicitly ask. Actions require this service to be enabled by you in Android Accessibility settings.</string>
+</resources>
