@@ -1,5 +1,8 @@
-name: APK
+name: Orion Android APK
 on: [push, workflow_dispatch]
+concurrency:
+  group: orion-apk-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -11,13 +14,27 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - run: |
+      - uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/model
+          key: vosk-model-small-en-us-0.15
+      - name: Prepare offline wake-word model
+        run: |
           mkdir -p app/src/main/assets
-          curl -fL -o m.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
-          unzip -q m.zip
-          mv vosk-model-small-en-us-0.15 app/src/main/assets/model
-          echo v1 > app/src/main/assets/model/uuid
-      - run: gradle assembleDebug
-      - run: gh release create build-${{ github.run_number }} app/build/outputs/apk/debug/app-debug.apk --title Jarvis --notes APK
+          if [ ! -f app/src/main/assets/model/uuid ]; then
+            curl --retry 3 --retry-delay 3 -fL -o m.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+            unzip -q m.zip
+            mv vosk-model-small-en-us-0.15 app/src/main/assets/model
+            echo v1 > app/src/main/assets/model/uuid
+          fi
+      - name: Build debug APK including Android native AI runtime
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orion-apk-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Publish APK release
+        run: gh release create build-${{ github.run_number }} app/build/outputs/apk/debug/app-debug.apk --title Orion --notes "Orion Android debug APK"
         env:
           GH_TOKEN: ${{ github.token }}
