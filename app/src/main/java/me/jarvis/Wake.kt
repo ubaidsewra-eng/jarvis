@@ -204,66 +204,34 @@ class Wake : Service(), org.vosk.android.RecognitionListener {
   }
 
   private fun ask(q: String) {
-    val key = getSharedPreferences("j", MODE_PRIVATE).getString("key", "")!!
-    if (key.isEmpty()) return say("Add your Gemini key in setup")
-    val coding = Regex("\\b(code|coding|python|javascript|kotlin|java|html|css|sql|bug|function|script|program)\\b", RegexOption.IGNORE_CASE).containsMatchIn(q)
-    val name = if (coding) "gemini-3.8-flash" else "gemini-3.5-flash-lite"
-    val style = if (coding) "You are an expert programmer. Give complete, correct code with a short explanation." else "You are Orion, a voice assistant. Answer in plain English, no markdown, in at most three short sentences."
+    val prefs = getSharedPreferences("j", MODE_PRIVATE)
+    val baseUrl = prefs.getString("model_base_url", "")!!.trim()
+    if (!OrionModelEngine.configured(baseUrl)) {
+      return say("The free model engine is ready, but no model server is connected yet. Open Setup and enter your Ollama server address.")
+    }
+    val route = OrionModelEngine.route(q, prefs)
+    val systemPrompt = when (route.task) {
+      OrionModelEngine.Task.CODING -> "You are Orion, a careful senior software engineer. Produce correct, complete code. Explain assumptions, edge cases, and how to run or test it. Never claim code was tested unless it was."
+      OrionModelEngine.Task.REASONING -> "You are Orion, a rigorous reasoning assistant. Think through the problem carefully, state uncertainty, and give a clear structured answer."
+      else -> "You are Orion, a fast and friendly personal assistant. Be accurate, concise, and use simple language."
+    }
     val mine = turn
-    show("thinking")
+    show("thinking", route.label + " · " + route.model)
     thread {
-      var code = 0
-      val full = StringBuilder()
-      val pending = StringBuilder()
-      try {
-        val u = URL("https://generativelanguage.googleapis.com/v1beta/models/$name:streamGenerateContent?alt=sse")
-        val c = u.openConnection() as HttpURLConnection
-        c.connectTimeout = 15000; c.readTimeout = 90000; c.doOutput = true
-        c.setRequestProperty("x-goog-api-key", key)
-        c.setRequestProperty("Content-Type", "application/json")
-        val part = JSONObject().put("text", "$style\n\n$q")
-        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(part))))
-        c.outputStream.use { it.write(body.toString().toByteArray()) }
-        code = c.responseCode
-        c.inputStream.bufferedReader().useLines { lines ->
-          for (line in lines) {
-            if (turn != mine || dead) break
-            if (!line.startsWith("data:")) continue
-            val parts = JSONObject(line.substring(5)).optJSONArray("candidates")?.optJSONObject(0)
-              ?.optJSONObject("content")?.optJSONArray("parts") ?: continue
-            for (i in 0 until parts.length()) {
-              val p = parts.getJSONObject(i)
-              if (p.optBoolean("thought")) continue
-              val piece = p.optString("text")
-              full.append(piece); pending.append(piece)
-            }
-            val soFar = full.toString()
-            ui.post { if (turn == mine) show(if (coding) "thinking" else "speaking", soFar) }
-            if (!coding) {
-              var end = Regex("[.!?]\\s").find(pending)
-              while (end != null) {
-                val sentence = pending.substring(0, end.range.last)
-                pending.delete(0, end.range.last + 1)
-                ui.post { if (turn == mine) tts.speak(sentence, TextToSpeech.QUEUE_ADD, null, "part") }
-                end = Regex("[.!?]\\s").find(pending)
-              }
-            }
-          }
-        }
+      val answer = try {
+        OrionModelEngine.complete(baseUrl, route.model, systemPrompt, q)
       } catch (e: Exception) {
-        if (full.isEmpty()) { full.append("I couldn't reach the AI. Error $code."); pending.setLength(0); pending.append(full) }
+        "I could not reach the selected model. " + (e.message ?: "Check the server address and model name.")
       }
-      val answer = full.toString()
-      val rest = if (coding) "The answer is on your screen." else pending.toString()
       ui.post {
         if (turn == mine && !dead) {
-          lastAnswer = answer; note("Orion: $answer"); show("speaking")
-          if (rest.isNotBlank()) tts.speak(rest, TextToSpeech.QUEUE_ADD, null, "done")
-          else tts.playSilentUtterance(50, TextToSpeech.QUEUE_ADD, "done")
+          lastAnswer = answer
+          note("Orion (" + route.label + " / " + route.model + "): " + answer)
+          show("speaking")
+          tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "done")
         }
       }
     }
   }
-
   override fun onDestroy() { dead = true; turn++; stopWake(); stt?.destroy(); tts.shutdown(); level = 0f; note("Stopped."); show("idle"); super.onDestroy() }
 }
