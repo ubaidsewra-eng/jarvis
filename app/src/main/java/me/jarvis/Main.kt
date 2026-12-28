@@ -61,6 +61,9 @@ class Main : Activity() {
       addView(button("Allow display over other apps") {
         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
       })
+      addView(button("Enable Orion automation") {
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+      })
     }
     AlertDialog.Builder(this).setTitle("Setup").setView(l)
       .setPositiveButton("Save") { _, _ -> p.edit().putString("key", key.text.toString().trim()).apply() }.show()
