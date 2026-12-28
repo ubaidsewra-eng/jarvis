@@ -1,24 +1,48 @@
 package me.jarvis
-import android.animation.ObjectAnimator
 import android.app.*
-import android.content.Intent
-import android.graphics.Color
+import android.content.*
+import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.*
 import android.widget.*
+import kotlin.math.*
+
+class Orb(c: Context) : View(c) {
+  private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+  private var level = 0f
+  override fun onDraw(canvas: Canvas) {
+    if (width == 0) return
+    level += (Wake.level - level) * 0.25f
+    val speed = when (Wake.state) { "thinking" -> 4f; "listening", "speaking" -> 2f; else -> 0.6f }
+    val t = (System.currentTimeMillis() % 1000000) / 1000f * speed
+    val base = min(width, height) * 0.27f
+    val boost = when (Wake.state) { "speaking" -> 0.15f + 0.12f * abs(sin(t * 3)); "listening" -> level * 0.5f; else -> 0f }
+    paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+    listOf("#FF22D3EE", "#FF3B5BFF", "#FFA855F7", "#FFEC4899").forEachIndexed { i, color ->
+      val x = width / 2f + cos(t + i * 1.57f) * base * 0.35f
+      val y = height / 2f + sin(t * 1.3f + i * 1.57f) * base * 0.35f
+      val r = base * (1f + boost + 0.08f * sin(t * 2 + i))
+      paint.shader = RadialGradient(x, y, r, Color.parseColor(color), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+      canvas.drawCircle(x, y, r, paint)
+    }
+    postInvalidateOnAnimation()
+  }
+}
 
 class Main : Activity() {
-  private fun box(color: String, r: Float) = GradientDrawable().apply { setColor(Color.parseColor(color)); cornerRadius = r }
+  private fun box(color: String) = GradientDrawable().apply { setColor(Color.parseColor(color)); cornerRadius = 50f }
   private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
   private lateinit var chat: TextView
+  private lateinit var live: TextView
   private lateinit var scroll: ScrollView
 
   private fun button(t: String, f: () -> Unit) = Button(this).apply {
-    text = t; isAllCaps = false; setTextColor(Color.WHITE); background = box("#1C2440", 40f); setOnClickListener { f() }
+    text = t; isAllCaps = false; setTextColor(Color.WHITE); background = box("#1A2038"); setOnClickListener { f() }
   }
+  private fun label(size: Float, color: String) = TextView(this).apply { textSize = size; setTextColor(Color.parseColor(color)) }
 
   private fun send(cmd: String?) {
     if (checkSelfPermission("android.permission.RECORD_AUDIO") != 0) return setup()
@@ -44,36 +68,30 @@ class Main : Activity() {
 
   override fun onCreate(b: Bundle?) {
     super.onCreate(b)
-    val logo = ImageView(this).apply { setImageDrawable(applicationInfo.loadIcon(packageManager)) }
-    val title = TextView(this).apply { text = "O R I O N"; textSize = 26f; setTextColor(Color.parseColor("#5EE7FF")); gravity = Gravity.CENTER }
-    val orb = TextView(this).apply {
-      text = "TAP TO TALK"; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-      background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#5EE7FF"), Color.parseColor("#5B3DF5"))).apply { shape = GradientDrawable.OVAL }
-      setOnClickListener { send("listen") }
-    }
-    for (prop in listOf("scaleX", "scaleY")) ObjectAnimator.ofFloat(orb, prop, 0.94f, 1.04f).apply {
-      duration = 1400; repeatCount = -1; repeatMode = 2; start()
-    }
-    chat = TextView(this).apply { textSize = 16f; setTextColor(Color.WHITE); setTextIsSelectable(true); setPadding(dp(14), dp(14), dp(14), dp(14)) }
-    scroll = ScrollView(this).apply { background = box("#131A30", 40f); addView(chat) }
-    val input = EditText(this).apply { hint = "Type a command"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
-    fun row(vararg v: View) = LinearLayout(this).apply { for (x in v) addView(x, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(4), dp(4), 0) }) }
+    val orb = Orb(this).apply { setOnClickListener { send("listen") } }
+    live = label(20f, "#FFFFFF").apply { gravity = Gravity.CENTER; maxLines = 3 }
+    chat = label(15f, "#C9D4F0").apply { setTextIsSelectable(true); setPadding(dp(14), dp(14), dp(14), dp(14)) }
+    scroll = ScrollView(this).apply { background = box("#0E1326"); addView(chat) }
+    val input = EditText(this).apply { hint = "Ask or type a command"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
+    fun row(vararg v: View) = LinearLayout(this).apply { for (x in v) addView(x, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(4), dp(3), 0) }) }
     setContentView(LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; fitsSystemWindows = true
-      setBackgroundColor(Color.parseColor("#0B1020")); setPadding(dp(16), dp(12), dp(16), dp(12))
-      addView(logo, LinearLayout.LayoutParams(dp(56), dp(56)))
-      addView(title)
-      addView(orb, LinearLayout.LayoutParams(dp(130), dp(130)).apply { setMargins(0, dp(14), 0, dp(14)) })
+      orientation = LinearLayout.VERTICAL; fitsSystemWindows = true
+      setBackgroundColor(Color.parseColor("#03050D")); setPadding(dp(14), dp(10), dp(14), dp(10))
+      addView(orb, LinearLayout.LayoutParams(-1, dp(230)))
+      addView(live)
       addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
       addView(row(input, button("Send") { val t = input.text.toString().trim(); if (t.isNotEmpty()) send(t); input.setText("") }))
-      addView(row(button("Create image") { startActivity(Intent(this@Main, Studio::class.java)) }, button("Setup") { setup() }))
       addView(row(button("Start") { send(null) }, button("Stop") { stopService(Intent(this@Main, Wake::class.java)) }))
+      addView(row(button("Copy reply") {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Orion", Wake.lastAnswer))
+      }, button("Image") { startActivity(Intent(this@Main, Studio::class.java)) }, button("Setup") { setup() }))
     })
   }
 
   private fun refresh() {
-    chat.text = if (Wake.log.isEmpty()) "1. Tap Setup\n2. Tap Start\n3. Say \"Orion\"\n\nTry: open YouTube, torch on, what time is it" else Wake.log.toString()
-    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    live.text = Wake.partial.takeLast(140).ifEmpty { if (Wake.state == "idle") "Say \"Orion\" or tap the orb" else Wake.state }
+    val text = Wake.log.toString()
+    if (chat.text.toString() != text) { chat.text = text; scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } }
   }
   override fun onResume() { super.onResume(); Wake.visible = true; Wake.changed = { refresh() }; refresh() }
   override fun onPause() { super.onPause(); Wake.visible = false; Wake.changed = null }
