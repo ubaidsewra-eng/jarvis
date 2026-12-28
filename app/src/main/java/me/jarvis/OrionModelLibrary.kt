@@ -59,7 +59,7 @@ object OrionModelLibrary {
     fun modelFile(context: Context, model: Model): File = File(directory(context), model.filename)
 
     private fun downloadState(context: Context, model: Model): String {
-        if (modelFile(context, model).let { it.exists() && it.length() > 100_000_000L }) return "Downloaded"
+        if (modelFile(context, model).let { it.exists() && it.length() > 1_000_000_000L }) return "Downloaded"
         val id = context.getSharedPreferences("orion_models", Context.MODE_PRIVATE).getLong("download_${model.id}", -1L)
         if (id >= 0L) {
             val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -82,7 +82,7 @@ object OrionModelLibrary {
 
     private fun startDownload(context: Context, model: Model, refresh: () -> Unit) {
         val target = modelFile(context, model)
-        if (target.exists() && target.length() > 100_000_000L) {
+        if (target.exists() && target.length() > 1_000_000_000L) {
             Toast.makeText(context, "This model is already downloaded.", Toast.LENGTH_SHORT).show()
             refresh()
             return
