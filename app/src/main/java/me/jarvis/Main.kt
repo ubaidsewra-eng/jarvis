@@ -44,7 +44,8 @@ class Main : Activity() {
 
   override fun onCreate(b: Bundle?) {
     super.onCreate(b)
-    val title = TextView(this).apply { text = "O R I O N"; textSize = 28f; setTextColor(Color.parseColor("#5EE7FF")); gravity = Gravity.CENTER }
+    val logo = ImageView(this).apply { setImageDrawable(applicationInfo.loadIcon(packageManager)) }
+    val title = TextView(this).apply { text = "O R I O N"; textSize = 26f; setTextColor(Color.parseColor("#5EE7FF")); gravity = Gravity.CENTER }
     val orb = TextView(this).apply {
       text = "TAP TO TALK"; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
       background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#5EE7FF"), Color.parseColor("#5B3DF5"))).apply { shape = GradientDrawable.OVAL }
@@ -53,18 +54,20 @@ class Main : Activity() {
     for (prop in listOf("scaleX", "scaleY")) ObjectAnimator.ofFloat(orb, prop, 0.94f, 1.04f).apply {
       duration = 1400; repeatCount = -1; repeatMode = 2; start()
     }
-    chat = TextView(this).apply { textSize = 16f; setTextColor(Color.WHITE); setPadding(dp(14), dp(14), dp(14), dp(14)) }
+    chat = TextView(this).apply { textSize = 16f; setTextColor(Color.WHITE); setTextIsSelectable(true); setPadding(dp(14), dp(14), dp(14), dp(14)) }
     scroll = ScrollView(this).apply { background = box("#131A30", 40f); addView(chat) }
     val input = EditText(this).apply { hint = "Type a command"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
     fun row(vararg v: View) = LinearLayout(this).apply { for (x in v) addView(x, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(4), dp(4), 0) }) }
     setContentView(LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; fitsSystemWindows = true
-      setBackgroundColor(Color.parseColor("#0B1020")); setPadding(dp(16), dp(16), dp(16), dp(12))
+      setBackgroundColor(Color.parseColor("#0B1020")); setPadding(dp(16), dp(12), dp(16), dp(12))
+      addView(logo, LinearLayout.LayoutParams(dp(56), dp(56)))
       addView(title)
-      addView(orb, LinearLayout.LayoutParams(dp(150), dp(150)).apply { setMargins(0, dp(20), 0, dp(20)) })
+      addView(orb, LinearLayout.LayoutParams(dp(130), dp(130)).apply { setMargins(0, dp(14), 0, dp(14)) })
       addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
       addView(row(input, button("Send") { val t = input.text.toString().trim(); if (t.isNotEmpty()) send(t); input.setText("") }))
-      addView(row(button("Start") { send(null) }, button("Stop") { stopService(Intent(this@Main, Wake::class.java)) }, button("Setup") { setup() }))
+      addView(row(button("Create image") { startActivity(Intent(this@Main, Studio::class.java)) }, button("Setup") { setup() }))
+      addView(row(button("Start") { send(null) }, button("Stop") { stopService(Intent(this@Main, Wake::class.java)) }))
     })
   }
 

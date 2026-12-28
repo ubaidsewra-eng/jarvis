@@ -1,8 +1,19 @@
 plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+
+def logo = rootProject.file('icon.png')
+if (logo.exists()) {
+  def dir = file('src/main/res/drawable-nodpi')
+  dir.mkdirs()
+  new File(dir, 'logo.png').bytes = logo.bytes
+}
+
 android {
   namespace 'me.jarvis'
   compileSdk 34
-  defaultConfig { applicationId 'me.jarvis'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+  defaultConfig {
+    applicationId 'me.jarvis'; minSdk 26; targetSdk 34; versionCode 2; versionName '2.0'
+    manifestPlaceholders = [logo: logo.exists() ? '@drawable/logo' : '@drawable/icon']
+  }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
   kotlinOptions { jvmTarget = '17' }
 }
