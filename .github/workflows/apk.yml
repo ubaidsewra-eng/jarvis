@@ -27,6 +27,8 @@ jobs:
             mv vosk-model-small-en-us-0.15 app/src/main/assets/model
             echo v1 > app/src/main/assets/model/uuid
           fi
+      - name: Check pretrained model download sources
+        run: bash scripts/check-model-downloads.sh
       - name: Build debug APK including Android native AI runtime
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
