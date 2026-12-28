@@ -113,7 +113,7 @@ object OrionModelLibrary {
         fun refresh() {
             content.removeAllViews()
             val intro = TextView(context).apply {
-                text = "ON-DEVICE MODEL LIBRARY\nDownload only the models you want. Each file is around 1.1 GB. Keep at least 4–5 GB free if you plan to download all three. Wi-Fi recommended.\n\nImportant: this adds model files to your phone. The native inference runtime that loads and runs GGUF files inside Orion is still being integrated."
+                text = "ON-DEVICE MODEL LIBRARY\nDownload only the models you want. Each file is around 1.1 GB. Keep at least 4–5 GB free if you plan to download all three. Wi-Fi recommended.\n\nOrion includes a native llama.cpp CPU inference integration. It loads one model at a time with a conservative 2,048-token context. Build and real-device inference tests are still required before treating it as production-ready."
                 textSize = 14f
                 setPadding(0, 0, 0, 20)
             }
