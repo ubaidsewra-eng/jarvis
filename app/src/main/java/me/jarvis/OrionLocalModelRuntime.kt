@@ -27,19 +27,19 @@ object OrionLocalModelRuntime {
     ): String = lock.withLock {
         val ai = engine ?: AiChat.getInferenceEngine(context.applicationContext).also { engine = it }
 
-        val initial = withTimeout(120_000L) {
-            ai.state.first { it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error }
+        if (ai.state.value is InferenceEngine.State.Uninitialized ||
+            ai.state.value is InferenceEngine.State.Initializing) {
+            withTimeout(120_000L) {
+                ai.state.first { it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error }
+            }
         }
-        if (initial is InferenceEngine.State.Error) {
-            throw IllegalStateException("Native AI engine failed to initialize: ${initial.exception.message}", initial.exception)
+        val current = ai.state.value
+        if (current is InferenceEngine.State.Error) {
+            throw IllegalStateException("Native AI engine is in an error state: ${current.exception.message}", current.exception)
         }
 
         if (loadedPath != modelPath || ai.state.value !is InferenceEngine.State.ModelReady) {
-            when (ai.state.value) {
-                is InferenceEngine.State.ModelReady,
-                is InferenceEngine.State.Error -> ai.cleanUp()
-                else -> Unit
-            }
+            if (ai.state.value is InferenceEngine.State.ModelReady) ai.cleanUp()
             ai.loadModel(modelPath)
             ai.setSystemPrompt(systemPrompt)
             loadedPath = modelPath
