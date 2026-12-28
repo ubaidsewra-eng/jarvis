@@ -16,6 +16,7 @@ import org.vosk.android.*
 import java.net.*
 import java.util.*
 import kotlin.concurrent.thread
+import kotlinx.coroutines.runBlocking
 
 class Wake : Service(), org.vosk.android.RecognitionListener {
   companion object {
@@ -206,27 +207,50 @@ class Wake : Service(), org.vosk.android.RecognitionListener {
   private fun ask(q: String) {
     val prefs = getSharedPreferences("j", MODE_PRIVATE)
     val baseUrl = prefs.getString("model_base_url", "")!!.trim()
-    if (!OrionModelEngine.configured(baseUrl)) {
-      return say("The free model engine is ready, but no model server is connected yet. Open Setup and enter your Ollama server address.")
-    }
     val route = OrionModelEngine.route(q, prefs)
     val systemPrompt = when (route.task) {
-      OrionModelEngine.Task.CODING -> "You are Orion, a careful senior software engineer. Produce correct, complete code. Explain assumptions, edge cases, and how to run or test it. Never claim code was tested unless it was."
-      OrionModelEngine.Task.REASONING -> "You are Orion, a rigorous reasoning assistant. Think through the problem carefully, state uncertainty, and give a clear structured answer."
+      OrionModelEngine.Task.CODING -> "You are Orion, a careful software engineer. Produce correct, complete code. Explain assumptions and how to test it. Never claim code was tested unless it was."
+      OrionModelEngine.Task.REASONING -> "You are Orion, a rigorous reasoning assistant. Think carefully, state uncertainty, and give a clear structured answer."
       else -> "You are Orion, a fast and friendly personal assistant. Be accurate, concise, and use simple language."
     }
+    val localModelId = when (route.task) {
+      OrionModelEngine.Task.CODING -> "coding"
+      OrionModelEngine.Task.REASONING -> "reasoning"
+      OrionModelEngine.Task.CHAT -> "chat"
+    }
+    val localModel = OrionModelLibrary.models.first { it.id == localModelId }
+    val localFile = OrionModelLibrary.modelFile(this, localModel)
+    if (!OrionModelEngine.configured(baseUrl) && (!localFile.exists() || localFile.length() < 500_000_000L)) {
+      return say("Download the ${localModel.title} model in Setup, then try again.")
+    }
+
     val mine = turn
-    show("thinking", route.label + " · " + route.model)
+    show("thinking", route.label + " · " + if (OrionModelEngine.configured(baseUrl)) route.model else localModel.title)
     thread {
       val answer = try {
-        OrionModelEngine.complete(baseUrl, route.model, systemPrompt, q)
+        if (OrionModelEngine.configured(baseUrl)) {
+          OrionModelEngine.complete(baseUrl, route.model, systemPrompt, q)
+        } else {
+          runBlocking {
+            OrionLocalModelRuntime.generate(
+              this@Wake,
+              localFile.absolutePath,
+              systemPrompt,
+              q
+            ) { partialAnswer ->
+              ui.post {
+                if (turn == mine && !dead) show("thinking", partialAnswer.takeLast(140))
+              }
+            }
+          }
+        }
       } catch (e: Exception) {
-        "I could not reach the selected model. " + (e.message ?: "Check the server address and model name.")
+        "I could not run the selected model. " + (e.message ?: "Check the model file and available memory.")
       }
       ui.post {
         if (turn == mine && !dead) {
           lastAnswer = answer
-          note("Orion (" + route.label + " / " + route.model + "): " + answer)
+          note("Orion (" + route.label + "): " + answer)
           show("speaking")
           tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "done")
         }
