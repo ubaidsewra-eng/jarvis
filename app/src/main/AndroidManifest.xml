@@ -13,8 +13,8 @@
     <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
   </queries>
-  <application android:label="Jarvis" android:theme="@android:style/Theme.DeviceDefault">
-    <activity android:name=".Main" android:exported="true">
+  <application android:label="Orion" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+    <activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
     <service android:name=".Wake" android:foregroundServiceType="microphone"/>
