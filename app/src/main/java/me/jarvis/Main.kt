@@ -51,9 +51,14 @@ class Main : Activity() {
 
   private fun setup() {
     val p = getSharedPreferences("j", MODE_PRIVATE)
-    val key = EditText(this).apply { hint = "Gemini API key"; setText(p.getString("key", "")); inputType = 129 }
+    val endpoint = EditText(this).apply { hint = "Ollama URL, e.g. http://192.168.1.5:11434/v1"; setText(p.getString("model_base_url", "")); inputType = Uri.parse("http://x").let { android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI } }
+    val chatModel = EditText(this).apply { hint = "Fast chat model"; setText(p.getString("model_chat", "qwen2.5:3b")) }
+    val reasoningModel = EditText(this).apply { hint = "Reasoning model"; setText(p.getString("model_reasoning", "deepseek-r1:8b")) }
+    val codingModel = EditText(this).apply { hint = "Coding model"; setText(p.getString("model_coding", "qwen2.5-coder:7b")) }
     val l = LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), dp(10)); addView(key)
+      orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), dp(10))
+      addView(label(13f, "#AAB4D0").apply { text = "FREE LOCAL MODEL SERVER (Ollama)" })
+      addView(endpoint); addView(chatModel); addView(reasoningModel); addView(codingModel)
       addView(button("Allow mic, contacts and calls") {
         requestPermissions(arrayOf("android.permission.RECORD_AUDIO", "android.permission.READ_CONTACTS",
           "android.permission.CALL_PHONE", "android.permission.POST_NOTIFICATIONS"), 1)
@@ -66,7 +71,14 @@ class Main : Activity() {
       })
     }
     AlertDialog.Builder(this).setTitle("Setup").setView(l)
-      .setPositiveButton("Save") { _, _ -> p.edit().putString("key", key.text.toString().trim()).apply() }.show()
+      .setPositiveButton("Save") { _, _ ->
+        p.edit()
+          .putString("model_base_url", endpoint.text.toString().trim())
+          .putString("model_chat", chatModel.text.toString().trim())
+          .putString("model_reasoning", reasoningModel.text.toString().trim())
+          .putString("model_coding", codingModel.text.toString().trim())
+          .apply()
+      }.show()
   }
 
   override fun onCreate(b: Bundle?) {
