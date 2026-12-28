@@ -59,6 +59,7 @@ class Main : Activity() {
       orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), dp(10))
       addView(label(13f, "#AAB4D0").apply { text = "FREE LOCAL MODEL SERVER (Ollama)" })
       addView(endpoint); addView(chatModel); addView(reasoningModel); addView(codingModel)
+      addView(button("Manage on-device AI models") { OrionModelLibrary.show(this@Main) })
       addView(button("Allow mic, contacts and calls") {
         requestPermissions(arrayOf("android.permission.RECORD_AUDIO", "android.permission.READ_CONTACTS",
           "android.permission.CALL_PHONE", "android.permission.POST_NOTIFICATIONS"), 1)
