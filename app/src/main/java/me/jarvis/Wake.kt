@@ -151,6 +151,27 @@ class Wake : Service(), org.vosk.android.RecognitionListener {
         if (app == null) say("I couldn't find that app")
         else go(packageManager.getLaunchIntentForPackage(app.activityInfo.packageName)!!, "Opening it")
       }
+      c == "go home" || c == "press home" -> {
+        if (OrionUiControl.global(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)) say("Going home")
+        else say("Enable Orion's Accessibility service first")
+      }
+      c == "go back" || c == "press back" -> {
+        if (OrionUiControl.global(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)) say("Going back")
+        else say("Enable Orion's Accessibility service first")
+      }
+      Regex("^tap\\\\s+(\\\\d+)\\\\s+(\\\\d+)$").matches(c) -> {
+        val match = Regex("^tap\\\\s+(\\\\d+)\\\\s+(\\\\d+)$").find(c)!!
+        val x = match.groupValues[1].toFloat()
+        val y = match.groupValues[2].toFloat()
+        if (OrionUiControl.tap(x, y)) say("Tap sent at $x, $y")
+        else say("Enable Orion's Accessibility service first")
+      }
+      Regex("^swipe\\\\s+(\\\\d+)\\\\s+(\\\\d+)\\\\s+(\\\\d+)\\\\s+(\\\\d+)$").matches(c) -> {
+        val match = Regex("^swipe\\\\s+(\\\\d+)\\\\s+(\\\\d+)\\\\s+(\\\\d+)\\\\s+(\\\\d+)$").find(c)!!
+        val values = (1..4).map { match.groupValues[it].toFloat() }
+        if (OrionUiControl.swipe(values[0], values[1], values[2], values[3])) say("Swipe sent")
+        else say("Enable Orion's Accessibility service first")
+      }
       c.startsWith("call ") -> call(c.removePrefix("call "))
       c.startsWith("play ") -> web("https://www.youtube.com/results?search_query=", c.removePrefix("play "), "Here it is on YouTube")
       c.startsWith("search ") -> web("https://www.google.com/search?q=", c.removePrefix("search "), "Searching")
