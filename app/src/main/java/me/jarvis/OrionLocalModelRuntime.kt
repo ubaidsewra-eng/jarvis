@@ -23,28 +23,45 @@ object OrionLocalModelRuntime {
         modelPath: String,
         systemPrompt: String,
         prompt: String,
-        onPartial: (String) -> Unit = {}
+        onPartial: (String) -> Unit = {},
+        onStatus: (String) -> Unit = {}
     ): String = lock.withLock {
+        onStatus("Starting the local AI engine…")
         val ai = engine ?: AiChat.getInferenceEngine(context.applicationContext).also { engine = it }
 
         if (ai.state.value is InferenceEngine.State.Uninitialized ||
             ai.state.value is InferenceEngine.State.Initializing) {
+            onStatus("Initializing native AI engine…")
             withTimeout(120_000L) {
                 ai.state.first { it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error }
             }
         }
-        val current = ai.state.value
+        var current = ai.state.value
         if (current is InferenceEngine.State.Error) {
-            throw IllegalStateException("Native AI engine is in an error state: ${current.exception.message}", current.exception)
+            // A failed generation can leave the native engine in Error. Reset it
+            // when a model had previously loaded; do not mask native-library init failures.
+            if (loadedPath == null) {
+                throw IllegalStateException("Native AI engine failed: ${current.exception.message}", current.exception)
+            }
+            onStatus("Recovering the local AI engine after an earlier error…")
+            ai.cleanUp()
+            loadedPath = null
+            current = ai.state.value
         }
 
-        if (loadedPath != modelPath || ai.state.value !is InferenceEngine.State.ModelReady) {
-            if (ai.state.value is InferenceEngine.State.ModelReady) ai.cleanUp()
+        if (loadedPath != modelPath || current !is InferenceEngine.State.ModelReady) {
+            if (current is InferenceEngine.State.ModelReady) {
+                onStatus("Switching the local model…")
+                ai.cleanUp()
+            }
+            onStatus("Loading the downloaded model. First load can take a few minutes…")
             ai.loadModel(modelPath)
+            onStatus("Preparing the model for your message…")
             ai.setSystemPrompt(systemPrompt)
             loadedPath = modelPath
         }
 
+        onStatus("Generating a reply on your phone…")
         val output = StringBuilder()
         ai.sendUserPrompt(prompt, 256).collect { token ->
             output.append(token)
