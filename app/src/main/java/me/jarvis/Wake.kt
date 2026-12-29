@@ -237,15 +237,22 @@ class Wake : Service(), org.vosk.android.RecognitionListener {
               localFile.absolutePath,
               systemPrompt,
               q
-            ) { partialAnswer ->
-              ui.post {
-                if (turn == mine && !dead) show("thinking", partialAnswer.takeLast(140))
+            ,
+              onPartial = { partialAnswer ->
+                ui.post {
+                  if (turn == mine && !dead) show("thinking", partialAnswer.takeLast(140))
+                }
+              },
+              onStatus = { status ->
+                ui.post {
+                  if (turn == mine && !dead) show("thinking", status)
+                }
               }
-            }
+            )
           }
         }
-      } catch (e: Exception) {
-        "I could not run the selected model. " + (e.message ?: "Check the model file and available memory.")
+      } catch (e: Throwable) {
+        "I could not run the selected model. " + (e.message ?: e.javaClass.simpleName + ". Check the model file and available memory.")
       }
       ui.post {
         if (turn == mine && !dead) {
