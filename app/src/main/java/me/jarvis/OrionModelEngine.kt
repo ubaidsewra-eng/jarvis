@@ -9,7 +9,15 @@ import java.net.URL
 /** Free-first task router for a user-owned OpenAI-compatible local model server. */
 object OrionModelEngine {
     enum class Task { REASONING, CHAT, CODING }
+    enum class Mode { HYBRID, LOCAL, ONLINE }
     data class Route(val task: Task, val model: String, val label: String)
+
+    /** Hybrid is the default: prefer on-device inference and use the configured server as fallback. */
+    fun mode(prefs: SharedPreferences): Mode = when (prefs.getString("ai_mode", "hybrid")?.lowercase()) {
+        "local" -> Mode.LOCAL
+        "online" -> Mode.ONLINE
+        else -> Mode.HYBRID
+    }
 
     fun route(prompt: String, prefs: SharedPreferences): Route {
         val coding = Regex("\\b(code|coding|debug|bug|compile|function|class|kotlin|java|python|javascript|typescript|html|css|sql|app|website|script|program|repo|github)\\b", RegexOption.IGNORE_CASE).containsMatchIn(prompt)
