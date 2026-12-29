@@ -144,7 +144,8 @@ class Main : Activity() {
     }
     val modeNames = arrayOf("Hybrid (local first, online fallback)", "Local only (offline)", "Online only")
     val modeValues = arrayOf("hybrid", "local", "online")
-    val modeButton = action("AI mode: " + when (p.getString("ai_mode", "hybrid")) {
+    lateinit var modeButton: TextView
+    modeButton = action("AI mode: " + when (p.getString("ai_mode", "hybrid")) {
       "local" -> "Local only"
       "online" -> "Online only"
       else -> "Hybrid"
