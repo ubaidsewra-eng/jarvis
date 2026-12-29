@@ -204,17 +204,15 @@ class Main : Activity() {
     }
 
     val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-    val mark = TextView(this).apply {
-      text = "✦"
-      textSize = 24f
-      gravity = Gravity.CENTER
-      setTextColor(Color.parseColor(OrionPalette.cyan))
-      background = rounded("#17233A", "#3A5878", 16)
+    val mark = ImageView(this).apply {
+      setImageResource(R.drawable.orion_logo)
+      scaleType = ImageView.ScaleType.FIT_CENTER
+      contentDescription = "Orion logo"
     }
     header.addView(mark, LinearLayout.LayoutParams(dp(46), dp(46)))
     val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
     brand.addView(text("ORION", 18f, OrionPalette.text, true))
-    brand.addView(text("PERSONAL AI", 10f, OrionPalette.muted, true))
+    brand.addView(text("YOUR PERSONAL AI", 9f, OrionPalette.muted, true))
     header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
     header.addView(action("⚙  Settings") { setup() })
     root.addView(header)
@@ -224,7 +222,7 @@ class Main : Activity() {
       gravity = Gravity.CENTER
       setPadding(0, dp(10), 0, dp(8))
     }
-    center.addView(text("YOUR ASSISTANT", 10f, OrionPalette.muted, true).apply {
+    center.addView(text("INTELLIGENCE, AT YOUR VOICE", 10f, OrionPalette.muted, true).apply {
       letterSpacing = 0.22f
     })
     orb = Orb(this).apply {
@@ -238,7 +236,7 @@ class Main : Activity() {
       setPadding(dp(12), dp(4), dp(12), dp(4))
     }
     center.addView(live)
-    center.addView(text("I'm listening for your voice", 12f, OrionPalette.muted).apply {
+    center.addView(text("A calmer, smarter way to get things done", 12f, OrionPalette.muted).apply {
       gravity = Gravity.CENTER
       setPadding(0, dp(7), 0, dp(8))
     })
@@ -312,6 +310,21 @@ class Main : Activity() {
     root.addView(footer)
 
     setContentView(root)
+
+    // Start the always-listening foreground service while Orion is open.
+    if (checkSelfPermission("android.permission.RECORD_AUDIO") == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      startForegroundService(Intent(this, Wake::class.java))
+    } else {
+      requestPermissions(arrayOf("android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS"), 21)
+    }
+  }
+
+  override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode == 21 && grantResults.isNotEmpty() &&
+      grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      startForegroundService(Intent(this, Wake::class.java))
+    }
   }
 
   private fun refresh() {
