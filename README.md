@@ -22,6 +22,16 @@ The Android app includes a JNI/Kotlin integration based on the official llama.cp
 
 **Validation status:** Android build and device inference are separate tests. A successful APK build proves compilation only. The model still needs to be downloaded on a phone and exercised on physical hardware to measure memory use, speed, and stability. GPU offload is not enabled in this initial integration.
 
+## Hybrid operating modes
+
+Open **Settings → AI mode** to choose how Orion handles prompts:
+
+- **Hybrid (default):** try the matching on-device model first. If it is not downloaded or local inference fails, use the configured OpenAI-compatible server.
+- **Local only:** use downloaded GGUF files on the phone. No prompt is sent to the configured server.
+- **Online only:** send prompts to the configured OpenAI-compatible server. This requires a reachable server URL and the selected model names.
+
+Hybrid mode does not provide a hosted AI service by itself. To use its online fallback, configure a reachable Ollama-compatible or other OpenAI-compatible endpoint in Settings. If no server is configured, hybrid mode uses local inference whenever the required model is present.
+
 ## Model routing
 
 Orion routes prompts to one of the three local model files:
