@@ -36,6 +36,8 @@ class Wake : Service(), org.vosk.android.RecognitionListener {
   private var dead = false
   private var busy = false
   private var words = 0
+  private var recognitionRetries = 0
+  private var lastPartialText = ""
   @Volatile private var turn = 0
 
   override fun onBind(i: Intent?): IBinder? = null
@@ -93,7 +95,13 @@ class Wake : Service(), org.vosk.android.RecognitionListener {
   override fun onError(e: Exception?) { note("Microphone error: ${e?.message}"); stopWake(); ui.postDelayed({ sleep() }, 2000) }
   override fun onTimeout() {}
 
-  private fun listen() { buzz(60); show("listening"); ui.postDelayed({ command() }, 150) }
+  private fun listen() {
+    recognitionRetries = 0
+    lastPartialText = ""
+    buzz(60)
+    show("listening")
+    ui.postDelayed({ command() }, 150)
+  }
 
   private fun say(t: String) { note("Orion: $t"); lastAnswer = t; show("speaking"); tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "done") }
 
@@ -105,18 +113,44 @@ class Wake : Service(), org.vosk.android.RecognitionListener {
       setRecognitionListener(object : android.speech.RecognitionListener {
         override fun onResults(b: Bundle) {
           level = 0f
+          recognitionRetries = 0
           val t = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-          if (t == null) next("done") else handle(t)
+            ?: lastPartialText.takeIf { it.isNotBlank() }
+          if (t == null) say("I couldn't hear a clear command. Tap the orb and try again.")
+          else handle(t)
         }
         override fun onPartialResults(b: Bundle?) {
           val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+          lastPartialText = t
           val n = t.split(" ").count { it.isNotBlank() }
           if (n > words) buzz(25)
           words = n
           show("listening", t)
         }
         override fun onRmsChanged(v: Float) { level = ((v + 2f) / 12f).coerceIn(0f, 1f) }
-        override fun onError(e: Int) { level = 0f; note("I didn't catch that (error $e)"); next("done") }
+        override fun onError(e: Int) {
+          level = 0f
+          if (!dead && (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) && recognitionRetries < 1) {
+            recognitionRetries++
+            note("No clear speech detected. Listening once more…")
+            ui.postDelayed({ if (!dead && busy) command() }, 650)
+          } else if (lastPartialText.isNotBlank()) {
+            val recovered = lastPartialText
+            lastPartialText = ""
+            handle(recovered)
+          } else {
+            val message = when (e) {
+              SpeechRecognizer.ERROR_NO_MATCH -> "I couldn't recognise those words. Please speak a little closer to the microphone."
+              SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't hear anything. Tap the orb and try again."
+              SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is missing. Allow it in Android settings."
+              SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech recognition needs a working internet connection."
+              SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognition is busy. Please try again."
+              else -> "Voice recognition failed (error $e). Please tap the orb and try again."
+            }
+            note(message)
+            say(message)
+          }
+        }
         override fun onReadyForSpeech(b: Bundle?) {}
         override fun onBeginningOfSpeech() {}
         override fun onBufferReceived(b: ByteArray?) {}
@@ -125,6 +159,8 @@ class Wake : Service(), org.vosk.android.RecognitionListener {
       })
       startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
     }
   }
