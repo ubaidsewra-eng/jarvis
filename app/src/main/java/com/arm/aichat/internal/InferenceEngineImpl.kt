@@ -232,8 +232,10 @@ internal class InferenceEngineImpl private constructor(
 
             processUserPrompt(message, predictLength).let { result ->
                 if (result != 0) {
-                    Log.e(TAG, "Failed to process user prompt: $result")
-                    return@flow
+                    val failure = IllegalStateException("Failed to process user prompt (native decoder code $result).")
+                    Log.e(TAG, failure.message ?: "Failed to process user prompt")
+                    _state.value = InferenceEngine.State.Error(failure)
+                    throw failure
                 }
             }
 
