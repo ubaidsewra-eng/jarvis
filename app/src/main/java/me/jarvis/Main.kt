@@ -278,7 +278,7 @@ class Main : Activity() {
       setHintTextColor(Color.parseColor("#7E8AA8"))
       setTextColor(Color.parseColor(OrionPalette.text))
       textSize = 14f
-      singleLine = true
+      setSingleLine(true)
       imeOptions = EditorInfo.IME_ACTION_SEND
       setBackgroundColor(Color.TRANSPARENT)
       setPadding(dp(10), dp(10), dp(4), dp(10))
