@@ -244,6 +244,8 @@ class Wake : Service(), org.vosk.android.RecognitionListener {
     val prefs = getSharedPreferences("j", MODE_PRIVATE)
     val baseUrl = prefs.getString("model_base_url", "")!!.trim()
     val route = OrionModelEngine.route(q, prefs)
+    val mode = OrionModelEngine.mode(prefs)
+    val remoteAvailable = OrionModelEngine.configured(baseUrl)
     val systemPrompt = when (route.task) {
       OrionModelEngine.Task.CODING -> "You are Orion, a careful software engineer. Produce correct, complete code. Explain assumptions and how to test it. Never claim code was tested unless it was."
       OrionModelEngine.Task.REASONING -> "You are Orion, a rigorous reasoning assistant. Think carefully, state uncertainty, and give a clear structured answer."
@@ -256,39 +258,63 @@ class Wake : Service(), org.vosk.android.RecognitionListener {
     }
     val localModel = OrionModelLibrary.models.first { it.id == localModelId }
     val localFile = OrionModelLibrary.modelFile(this, localModel)
-    if (!OrionModelEngine.configured(baseUrl) && (!localFile.exists() || localFile.length() < 1_000_000_000L)) {
+    val localAvailable = localFile.exists() && localFile.length() >= 1_000_000_000L
+
+    if (mode == OrionModelEngine.Mode.LOCAL && !localAvailable) {
       return say("Download the ${localModel.title} model in Setup, then try again.")
+    }
+    if (mode == OrionModelEngine.Mode.ONLINE && !remoteAvailable) {
+      return say("Online mode needs an OpenAI-compatible model server. Add its URL in Orion Settings.")
+    }
+    if (mode == OrionModelEngine.Mode.HYBRID && !localAvailable && !remoteAvailable) {
+      return say("Hybrid mode needs a downloaded local model or an online model server. Download a model or add a server URL in Settings.")
     }
 
     val mine = turn
-    show("thinking", route.label + " · " + if (OrionModelEngine.configured(baseUrl)) route.model else localModel.title)
+    val routeDescription = when (mode) {
+      OrionModelEngine.Mode.LOCAL -> "Local · ${localModel.title}"
+      OrionModelEngine.Mode.ONLINE -> "Online · ${route.model}"
+      OrionModelEngine.Mode.HYBRID -> if (localAvailable) "Hybrid · local first" else "Hybrid · online fallback"
+    }
+    show("thinking", route.label + " · " + routeDescription)
     thread {
       val answer = try {
-        if (OrionModelEngine.configured(baseUrl)) {
-          OrionModelEngine.complete(baseUrl, route.model, systemPrompt, q)
-        } else {
-          runBlocking {
-            OrionLocalModelRuntime.generate(
-              this@Wake,
-              localFile.absolutePath,
-              systemPrompt,
-              q
-            ,
+        when (mode) {
+          OrionModelEngine.Mode.ONLINE -> OrionModelEngine.complete(baseUrl, route.model, systemPrompt, q)
+          OrionModelEngine.Mode.LOCAL -> runBlocking {
+            OrionLocalModelRuntime.generate(this@Wake, localFile.absolutePath, systemPrompt, q,
               onPartial = { partialAnswer ->
-                ui.post {
-                  if (turn == mine && !dead) show("thinking", partialAnswer.takeLast(140))
-                }
+                ui.post { if (turn == mine && !dead) show("thinking", partialAnswer.takeLast(140)) }
               },
               onStatus = { status ->
-                ui.post {
-                  if (turn == mine && !dead) show("thinking", status)
+                ui.post { if (turn == mine && !dead) show("thinking", status) }
+              })
+          }
+          OrionModelEngine.Mode.HYBRID -> {
+            if (localAvailable) {
+              try {
+                runBlocking {
+                  OrionLocalModelRuntime.generate(this@Wake, localFile.absolutePath, systemPrompt, q,
+                    onPartial = { partialAnswer ->
+                      ui.post { if (turn == mine && !dead) show("thinking", partialAnswer.takeLast(140)) }
+                    },
+                    onStatus = { status ->
+                      ui.post { if (turn == mine && !dead) show("thinking", status) }
+                    })
                 }
+              } catch (localError: Throwable) {
+                if (!remoteAvailable) throw localError
+                ui.post { if (turn == mine && !dead) show("thinking", "Local model unavailable. Trying online fallback…") }
+                OrionModelEngine.complete(baseUrl, route.model, systemPrompt, q)
               }
-            )
+            } else {
+              ui.post { if (turn == mine && !dead) show("thinking", "Local model not downloaded. Using online fallback…") }
+              OrionModelEngine.complete(baseUrl, route.model, systemPrompt, q)
+            }
           }
         }
       } catch (e: Throwable) {
-        "I could not run the selected model. " + (e.message ?: e.javaClass.simpleName + ". Check the model file and available memory.")
+        "I could not run the selected AI model. " + (e.message ?: e.javaClass.simpleName + ". Check the model server, model file and available memory.")
       }
       ui.post {
         if (turn == mine && !dead) {
