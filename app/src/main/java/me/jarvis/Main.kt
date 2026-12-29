@@ -1,4 +1,5 @@
 package me.jarvis
+
 import android.app.*
 import android.content.*
 import android.graphics.*
@@ -7,42 +8,127 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.*
+import android.view.inputmethod.EditorInfo
 import android.widget.*
 import kotlin.math.*
+
+private object OrionPalette {
+  const val bg = "#070A14"
+  const val panel = "#12182A"
+  const val panel2 = "#19223A"
+  const val text = "#F4F7FF"
+  const val muted = "#9AA8C5"
+  const val cyan = "#68E5FF"
+  const val violet = "#A78BFA"
+}
 
 class Orb(c: Context) : View(c) {
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
   private var level = 0f
+  private fun color(s: String) = Color.parseColor(s)
+
   override fun onDraw(canvas: Canvas) {
-    if (width == 0) return
-    level += (Wake.level - level) * 0.25f
-    val speed = when (Wake.state) { "thinking" -> 4f; "listening", "speaking" -> 2f; else -> 0.6f }
-    val t = (System.currentTimeMillis() % 1000000) / 1000f * speed
-    val base = min(width, height) * 0.27f
-    val boost = when (Wake.state) { "speaking" -> 0.15f + 0.12f * abs(sin(t * 3)); "listening" -> level * 0.5f; else -> 0f }
-    paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
-    listOf("#FF22D3EE", "#FF3B5BFF", "#FFA855F7", "#FFEC4899").forEachIndexed { i, color ->
-      val x = width / 2f + cos(t + i * 1.57f) * base * 0.35f
-      val y = height / 2f + sin(t * 1.3f + i * 1.57f) * base * 0.35f
-      val r = base * (1f + boost + 0.08f * sin(t * 2 + i))
-      paint.shader = RadialGradient(x, y, r, Color.parseColor(color), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+    if (width == 0 || height == 0) return
+    level += (Wake.level - level) * 0.22f
+    val state = Wake.state
+    val speed = when (state) { "thinking" -> 2.8f; "listening", "speaking" -> 2.0f; else -> 0.55f }
+    val t = System.currentTimeMillis() / 1000.0 * speed
+    val cx = width / 2f
+    val cy = height / 2f
+    val unit = min(width, height).toFloat()
+    val radius = unit * 0.255f
+    val pulse = when (state) {
+      "listening" -> 0.08f + level * 0.20f
+      "speaking" -> 0.13f + abs(sin(t * 2.4)).toFloat() * 0.10f
+      "thinking" -> 0.07f + abs(sin(t)).toFloat() * 0.06f
+      else -> 0.025f + abs(sin(t * 0.7)).toFloat() * 0.025f
+    }
+
+    // Soft ambient halo.
+    paint.shader = RadialGradient(cx, cy, radius * 2.1f,
+      intArrayOf(0x333DCCFF, 0x182E54FF, Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+    canvas.drawCircle(cx, cy, radius * 2.1f, paint)
+    paint.shader = null
+
+    // Slowly orbiting light ribbons.
+    for (i in 0..2) {
+      val angle = t.toFloat() * (if (i == 1) -0.24f else 0.18f) + i * 2.08f
+      val x = cx + cos(angle) * radius * 0.12f
+      val y = cy + sin(angle * 1.1f) * radius * 0.12f
+      val r = radius * (0.92f + pulse + 0.035f * sin(t + i).toFloat())
+      paint.shader = RadialGradient(x, y, r,
+        intArrayOf(
+          when (i) { 0 -> 0xE86AEAFF.toInt(); 1 -> 0xD99B7BFF.toInt(); else -> 0xD94FE3D0.toInt() },
+          0x665B74FF, Color.TRANSPARENT
+        ), floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
       canvas.drawCircle(x, y, r, paint)
     }
+    paint.shader = null
+
+    // Glass core with a bright centre.
+    paint.style = Paint.Style.FILL
+    paint.color = 0xAA101B39.toInt()
+    canvas.drawCircle(cx, cy, radius * (0.69f + pulse * 0.12f), paint)
+    paint.shader = RadialGradient(cx - radius * 0.23f, cy - radius * 0.28f, radius * 1.0f,
+      intArrayOf(0xFFB9F6FF.toInt(), 0xFF6C9DFF.toInt(), 0xFF8D6CF2.toInt(), 0xFF17264D.toInt()),
+      floatArrayOf(0f, 0.28f, 0.68f, 1f), Shader.TileMode.CLAMP)
+    canvas.drawCircle(cx, cy, radius * (0.63f + pulse * 0.12f), paint)
+    paint.shader = null
+
+    // Fine luminous rim.
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = max(1.5f, unit * 0.004f)
+    paint.color = 0xA9BCEFFF.toInt()
+    canvas.drawCircle(cx, cy, radius * (0.72f + pulse * 0.12f), paint)
+    paint.style = Paint.Style.FILL
+
+    // Small star glint.
+    paint.shader = RadialGradient(cx - radius * 0.24f, cy - radius * 0.30f, radius * 0.34f,
+      intArrayOf(0xCCFFFFFF.toInt(), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+    canvas.drawCircle(cx - radius * 0.24f, cy - radius * 0.30f, radius * 0.34f, paint)
+    paint.shader = null
     postInvalidateOnAnimation()
   }
 }
 
 class Main : Activity() {
-  private fun box(color: String) = GradientDrawable().apply { setColor(Color.parseColor(color)); cornerRadius = 50f }
   private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
-  private lateinit var chat: TextView
-  private lateinit var live: TextView
-  private lateinit var scroll: ScrollView
+  private fun rounded(fill: String, stroke: String? = null, radius: Int = 22) =
+    GradientDrawable().apply {
+      setColor(Color.parseColor(fill))
+      cornerRadius = dp(radius).toFloat()
+      if (stroke != null) setStroke(dp(1), Color.parseColor(stroke))
+    }
 
-  private fun button(t: String, f: () -> Unit) = Button(this).apply {
-    text = t; isAllCaps = false; setTextColor(Color.WHITE); background = box("#1A2038"); setOnClickListener { f() }
-  }
-  private fun label(size: Float, color: String) = TextView(this).apply { textSize = size; setTextColor(Color.parseColor(color)) }
+  private lateinit var live: TextView
+  private lateinit var transcript: TextView
+  private lateinit var scroll: ScrollView
+  private lateinit var orb: Orb
+  private lateinit var micButton: TextView
+  private lateinit var input: EditText
+  private lateinit var root: LinearLayout
+
+  private fun text(value: String, size: Float, color: String, bold: Boolean = false) =
+    TextView(this).apply {
+      text = value
+      textSize = size
+      setTextColor(Color.parseColor(color))
+      if (bold) setTypeface(typeface, Typeface.BOLD)
+      includeFontPadding = false
+    }
+
+  private fun action(title: String, primary: Boolean = false, onTap: () -> Unit) =
+    TextView(this).apply {
+      text = title
+      textSize = 13f
+      gravity = Gravity.CENTER
+      setTextColor(Color.parseColor(if (primary) "#07111F" else OrionPalette.text))
+      setPadding(dp(16), dp(12), dp(16), dp(12))
+      background = rounded(if (primary) "#8DEBFF" else "#1A2238", if (primary) null else "#34415F", 18)
+      isClickable = true
+      isFocusable = true
+      setOnClickListener { onTap() }
+    }
 
   private fun send(cmd: String?) {
     if (checkSelfPermission("android.permission.RECORD_AUDIO") != 0) return setup()
@@ -51,27 +137,30 @@ class Main : Activity() {
 
   private fun setup() {
     val p = getSharedPreferences("j", MODE_PRIVATE)
-    val endpoint = EditText(this).apply { hint = "Ollama URL, e.g. http://192.168.1.5:11434/v1"; setText(p.getString("model_base_url", "")); inputType = Uri.parse("http://x").let { android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI } }
+    val endpoint = EditText(this).apply {
+      hint = "Ollama URL, e.g. http://192.168.1.5:11434/v1"
+      setText(p.getString("model_base_url", ""))
+      inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+    }
     val chatModel = EditText(this).apply { hint = "Fast chat model"; setText(p.getString("model_chat", "qwen2.5:3b")) }
     val reasoningModel = EditText(this).apply { hint = "Reasoning model"; setText(p.getString("model_reasoning", "deepseek-r1:8b")) }
     val codingModel = EditText(this).apply { hint = "Coding model"; setText(p.getString("model_coding", "qwen2.5-coder:7b")) }
     val l = LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), dp(10))
-      addView(label(13f, "#AAB4D0").apply { text = "FREE LOCAL MODEL SERVER (Ollama)" })
+      orientation = LinearLayout.VERTICAL
+      setPadding(dp(20), dp(10), dp(20), dp(10))
+      addView(text("LOCAL AI & PERMISSIONS", 12f, OrionPalette.muted, true))
       addView(endpoint); addView(chatModel); addView(reasoningModel); addView(codingModel)
-      addView(button("Manage on-device AI models") { OrionModelLibrary.show(this@Main) })
-      addView(button("Allow mic, contacts and calls") {
+      addView(action("Manage on-device AI models") { OrionModelLibrary.show(this@Main) })
+      addView(action("Allow microphone, contacts and calls") {
         requestPermissions(arrayOf("android.permission.RECORD_AUDIO", "android.permission.READ_CONTACTS",
           "android.permission.CALL_PHONE", "android.permission.POST_NOTIFICATIONS"), 1)
       })
-      addView(button("Allow display over other apps") {
+      addView(action("Allow Siri-style wake screen") {
         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
       })
-      addView(button("Enable Orion automation") {
-        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-      })
+      addView(action("Enable Orion automation") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
     }
-    AlertDialog.Builder(this).setTitle("Setup").setView(l)
+    AlertDialog.Builder(this).setTitle("Orion settings").setView(l)
       .setPositiveButton("Save") { _, _ ->
         p.edit()
           .putString("model_base_url", endpoint.text.toString().trim())
@@ -82,33 +171,173 @@ class Main : Activity() {
       }.show()
   }
 
+  private fun addQuickActions(target: LinearLayout) {
+    val row = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
+    listOf("Battery", "Time", "YouTube").forEach { name ->
+      val chip = action(name) {
+        when (name) {
+          "Battery" -> send("battery")
+          "Time" -> send("what time is it")
+          else -> send("open YouTube")
+        }
+      }
+      row.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply {
+        setMargins(dp(4), 0, dp(4), 0)
+      })
+    }
+    target.addView(row)
+  }
+
   override fun onCreate(b: Bundle?) {
     super.onCreate(b)
-    val orb = Orb(this).apply { setOnClickListener { send("listen") } }
-    live = label(20f, "#FFFFFF").apply { gravity = Gravity.CENTER; maxLines = 3 }
-    chat = label(15f, "#C9D4F0").apply { setTextIsSelectable(true); setPadding(dp(14), dp(14), dp(14), dp(14)) }
-    scroll = ScrollView(this).apply { background = box("#0E1326"); addView(chat) }
-    val input = EditText(this).apply { hint = "Ask or type a command"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
-    fun row(vararg v: View) = LinearLayout(this).apply { for (x in v) addView(x, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(4), dp(3), 0) }) }
-    setContentView(LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL; fitsSystemWindows = true
-      setBackgroundColor(Color.parseColor("#03050D")); setPadding(dp(14), dp(10), dp(14), dp(10))
-      addView(orb, LinearLayout.LayoutParams(-1, dp(230)))
-      addView(live)
-      addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-      addView(row(input, button("Send") { val t = input.text.toString().trim(); if (t.isNotEmpty()) send(t); input.setText("") }))
-      addView(row(button("Start") { send(null) }, button("Stop") { stopService(Intent(this@Main, Wake::class.java)) }))
-      addView(row(button("Copy reply") {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Orion", Wake.lastAnswer))
-      }, button("Image") { startActivity(Intent(this@Main, Studio::class.java)) }, button("Setup") { setup() }))
+    window.statusBarColor = Color.parseColor("#070A14")
+    window.navigationBarColor = Color.parseColor("#070A14")
+    window.decorView.systemUiVisibility = 0
+
+    val bg = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+      intArrayOf(Color.parseColor("#070A14"), Color.parseColor("#0B1022"), Color.parseColor("#10132A")))
+    root = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      background = bg
+      setPadding(dp(22), dp(16), dp(22), dp(16))
+      fitsSystemWindows = true
+    }
+
+    val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
+    val mark = TextView(this).apply {
+      text = "✦"
+      textSize = 24f
+      gravity = Gravity.CENTER
+      setTextColor(Color.parseColor(OrionPalette.cyan))
+      background = rounded("#17233A", "#3A5878", 16)
+    }
+    header.addView(mark, LinearLayout.LayoutParams(dp(46), dp(46)))
+    val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+    brand.addView(text("ORION", 18f, OrionPalette.text, true))
+    brand.addView(text("PERSONAL AI", 10f, OrionPalette.muted, true))
+    header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+    header.addView(action("⚙  Settings") { setup() })
+    root.addView(header)
+
+    val center = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      gravity = Gravity.CENTER
+      setPadding(0, dp(10), 0, dp(8))
+    }
+    center.addView(text("YOUR ASSISTANT", 10f, OrionPalette.muted, true).apply {
+      letterSpacing = 0.22f
     })
+    orb = Orb(this).apply {
+      contentDescription = "Orion voice assistant. Tap to speak."
+      setOnClickListener { send("listen") }
+    }
+    center.addView(orb, LinearLayout.LayoutParams(-1, dp(245)))
+    live = text("Say “Orion” or tap the orb", 17f, OrionPalette.text, true).apply {
+      gravity = Gravity.CENTER
+      maxLines = 2
+      setPadding(dp(12), dp(4), dp(12), dp(4))
+    }
+    center.addView(live)
+    center.addView(text("I'm listening for your voice", 12f, OrionPalette.muted).apply {
+      gravity = Gravity.CENTER
+      setPadding(0, dp(7), 0, dp(8))
+    })
+    root.addView(center)
+
+    val panel = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      background = rounded("#B5121A30", "#303C5C", 24)
+      setPadding(dp(14), dp(12), dp(14), dp(12))
+    }
+    val panelHead = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+    panelHead.addView(text("CONVERSATION", 10f, OrionPalette.muted, true), LinearLayout.LayoutParams(0, -2, 1f))
+    panelHead.addView(text("LIVE", 10f, "#79E7C3", true))
+    panel.addView(panelHead)
+    scroll = ScrollView(this).apply {
+      isFillViewport = true
+      overScrollMode = View.OVER_SCROLL_NEVER
+    }
+    transcript = text("Welcome back. I'm Orion.\n\nTap the glowing orb and ask me anything.", 14f, "#D6DDF0")
+    transcript.setLineSpacing(dp(4).toFloat(), 1f)
+    scroll.addView(transcript)
+    panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
+    root.addView(panel, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(4) })
+
+    root.addView(text("QUICK COMMANDS", 10f, OrionPalette.muted, true).apply {
+      letterSpacing = 0.18f
+      setPadding(dp(2), dp(14), 0, dp(8))
+    })
+    addQuickActions(root)
+
+    val composer = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      background = rounded("#182039", "#394765", 22)
+      setPadding(dp(8), dp(5), dp(7), dp(5))
+    }
+    input = EditText(this).apply {
+      hint = "Message Orion..."
+      setHintTextColor(Color.parseColor("#7E8AA8"))
+      setTextColor(Color.parseColor(OrionPalette.text))
+      textSize = 14f
+      singleLine = true
+      imeOptions = EditorInfo.IME_ACTION_SEND
+      setBackgroundColor(Color.TRANSPARENT)
+      setPadding(dp(10), dp(10), dp(4), dp(10))
+      setOnEditorActionListener { _, id, _ ->
+        if (id == EditorInfo.IME_ACTION_SEND) {
+          val value = text.toString().trim()
+          if (value.isNotEmpty()) send(value)
+          setText("")
+          true
+        } else false
+      }
+    }
+    composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+    composer.addView(action("Send", true) {
+      val value = input.text.toString().trim()
+      if (value.isNotEmpty()) send(value)
+      input.setText("")
+    })
+    root.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+
+    val footer = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER
+      setPadding(0, dp(10), 0, 0)
+    }
+    footer.addView(action("●  Talk") { send("listen") }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+    footer.addView(action("Models") { OrionModelLibrary.show(this@Main) }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+    footer.addView(action("Stop") { stopService(Intent(this@Main, Wake::class.java)) }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+    root.addView(footer)
+
+    setContentView(root)
   }
 
   private fun refresh() {
-    live.text = Wake.partial.takeLast(140).ifEmpty { if (Wake.state == "idle") "Say \"Orion\" or tap the orb" else Wake.state }
-    val text = Wake.log.toString()
-    if (chat.text.toString() != text) { chat.text = text; scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } }
+    val state = Wake.state
+    live.text = when (state) {
+      "listening" -> Wake.partial.ifBlank { "I'm listening..." }
+      "thinking" -> Wake.partial.ifBlank { "Thinking..." }
+      "speaking" -> "Orion is speaking"
+      else -> "Say “Orion” or tap the orb"
+    }
+    val value = Wake.log.toString().trim()
+    transcript.text = if (value.isEmpty()) "Welcome back. I'm Orion.\n\nTap the glowing orb and ask me anything." else value
+    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    orb.invalidate()
   }
-  override fun onResume() { super.onResume(); Wake.visible = true; Wake.changed = { refresh() }; refresh() }
-  override fun onPause() { super.onPause(); Wake.visible = false; Wake.changed = null }
+
+  override fun onResume() {
+    super.onResume()
+    Wake.visible = true
+    Wake.changed = { runOnUiThread { refresh() } }
+    refresh()
+  }
+
+  override fun onPause() {
+    super.onPause()
+    Wake.visible = false
+    Wake.changed = null
+  }
 }
