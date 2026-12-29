@@ -142,6 +142,28 @@ class Main : Activity() {
       setText(p.getString("model_base_url", ""))
       inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
     }
+    val modeNames = arrayOf("Hybrid (local first, online fallback)", "Local only (offline)", "Online only")
+    val modeValues = arrayOf("hybrid", "local", "online")
+    val modeButton = action("AI mode: " + when (p.getString("ai_mode", "hybrid")) {
+      "local" -> "Local only"
+      "online" -> "Online only"
+      else -> "Hybrid"
+    }) {
+      val selected = modeValues.indexOf(p.getString("ai_mode", "hybrid")).coerceAtLeast(0)
+      AlertDialog.Builder(this@Main)
+        .setTitle("Choose Orion AI mode")
+        .setSingleChoiceItems(modeNames, selected) { dialog, which ->
+          p.edit().putString("ai_mode", modeValues[which]).apply()
+          modeButton.text = "AI mode: " + when (modeValues[which]) {
+            "local" -> "Local only"
+            "online" -> "Online only"
+            else -> "Hybrid"
+          }
+          dialog.dismiss()
+        }
+        .setNegativeButton("Cancel", null)
+        .show()
+    }
     val chatModel = EditText(this).apply { hint = "Fast chat model"; setText(p.getString("model_chat", "qwen2.5:3b")) }
     val reasoningModel = EditText(this).apply { hint = "Reasoning model"; setText(p.getString("model_reasoning", "deepseek-r1:8b")) }
     val codingModel = EditText(this).apply { hint = "Coding model"; setText(p.getString("model_coding", "qwen2.5-coder:7b")) }
@@ -149,7 +171,7 @@ class Main : Activity() {
       orientation = LinearLayout.VERTICAL
       setPadding(dp(20), dp(10), dp(20), dp(10))
       addView(text("LOCAL AI & PERMISSIONS", 12f, OrionPalette.muted, true))
-      addView(endpoint); addView(chatModel); addView(reasoningModel); addView(codingModel)
+      addView(modeButton); addView(endpoint); addView(chatModel); addView(reasoningModel); addView(codingModel)
       addView(action("Manage on-device AI models") { OrionModelLibrary.show(this@Main) })
       addView(action("Allow microphone, contacts and calls") {
         requestPermissions(arrayOf("android.permission.RECORD_AUDIO", "android.permission.READ_CONTACTS",
